@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { usePaginatedQuery } from "convex/react";
 import { Loader2, SearchX } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
@@ -233,6 +233,8 @@ function PaginationFooter({
 }
 
 function EmptyState() {
+  const router = useRouter();
+
   return (
     <div className="flex flex-col items-center py-24 text-center">
       <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-muted">
@@ -243,9 +245,7 @@ function EmptyState() {
         Try broadening your search by removing a filter, or clear them all to see every workout.
       </p>
       <button
-        onClick={() => {
-          window.location.href = "/workouts";
-        }}
+        onClick={() => router.push("/workouts")}
         className="mt-6 inline-flex h-9 items-center rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         Clear all filters
