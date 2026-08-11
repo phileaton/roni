@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { COMPLETED_WEEK_PLAN_DELETE_ERROR } from "./weekPlanDeletion";
 import { getWorkoutApprovalFingerprint } from "./weekPlanHelpers";
 
 const modules = import.meta.glob("./**/*.*s");
@@ -52,7 +53,7 @@ describe("deleteWeekPlanInternal", () => {
     });
 
     await expect(
-      t.mutation(internal.weekPlanInternals.deleteWeekPlanInternal, { userId, weekPlanId }),
+      t.mutation(internal.weekPlanDeletion.deleteWeekPlanInternal, { userId, weekPlanId }),
     ).resolves.toEqual({ ok: true, deleted: true });
 
     await expect(t.run((ctx) => ctx.db.get(weekPlanId))).resolves.toBeNull();
@@ -64,9 +65,9 @@ describe("deleteWeekPlanInternal", () => {
     const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const weekPlanId = await seedWeekPlan(t, userId);
 
-    await t.mutation(internal.weekPlanInternals.deleteWeekPlanInternal, { userId, weekPlanId });
+    await t.mutation(internal.weekPlanDeletion.deleteWeekPlanInternal, { userId, weekPlanId });
     await expect(
-      t.mutation(internal.weekPlanInternals.deleteWeekPlanInternal, { userId, weekPlanId }),
+      t.mutation(internal.weekPlanDeletion.deleteWeekPlanInternal, { userId, weekPlanId }),
     ).resolves.toEqual({ ok: true, deleted: false });
   });
 
@@ -77,7 +78,7 @@ describe("deleteWeekPlanInternal", () => {
     const weekPlanId = await seedWeekPlan(t, ownerId);
 
     await expect(
-      t.mutation(internal.weekPlanInternals.deleteWeekPlanInternal, {
+      t.mutation(internal.weekPlanDeletion.deleteWeekPlanInternal, {
         userId: attackerId,
         weekPlanId,
       }),
@@ -94,7 +95,7 @@ describe("deleteWeekPlanInternal", () => {
     {
       name: "completed",
       workout: { status: "completed" as const, tonalWorkoutId: "tonal-1" },
-      error: "Only draft week plans can be deleted",
+      error: COMPLETED_WEEK_PLAN_DELETE_ERROR,
     },
     {
       name: "scheduled",
@@ -118,7 +119,7 @@ describe("deleteWeekPlanInternal", () => {
           leaseExpiresAt: 10_000,
         },
       },
-      error: "Workout scheduling is in progress",
+      error: "Workout scheduling or approval is in progress for this week. Try again in a minute.",
     },
   ])("rejects a $name workout without deleting any linked row", async ({ workout, error }) => {
     const t = convexTest(schema, modules);
@@ -149,7 +150,7 @@ describe("deleteWeekPlanInternal", () => {
     });
 
     await expect(
-      t.mutation(internal.weekPlanInternals.deleteWeekPlanInternal, { userId, weekPlanId }),
+      t.mutation(internal.weekPlanDeletion.deleteWeekPlanInternal, { userId, weekPlanId }),
     ).resolves.toEqual({ ok: false, error });
     const rows = await t.run(async (ctx) =>
       Promise.all([ctx.db.get(weekPlanId), ctx.db.get(safeDraftId), ctx.db.get(guardedWorkoutId)]),
@@ -179,7 +180,7 @@ describe("deleteWeekPlanInternal", () => {
     });
 
     await expect(
-      t.mutation(internal.weekPlanInternals.deleteWeekPlanInternal, { userId, weekPlanId }),
+      t.mutation(internal.weekPlanDeletion.deleteWeekPlanInternal, { userId, weekPlanId }),
     ).resolves.toEqual({ ok: false, error: "Linked workout not found" });
     await expect(t.run((ctx) => ctx.db.get(weekPlanId))).resolves.not.toBeNull();
     await expect(t.run((ctx) => ctx.db.get(missingWorkoutPlanId))).resolves.toBeNull();
@@ -207,7 +208,7 @@ describe("deleteWeekPlanInternal", () => {
     });
 
     await expect(
-      t.mutation(internal.weekPlanInternals.deleteWeekPlanInternal, { userId, weekPlanId }),
+      t.mutation(internal.weekPlanDeletion.deleteWeekPlanInternal, { userId, weekPlanId }),
     ).resolves.toEqual({ ok: false, error: "Linked workout access denied" });
     await expect(t.run((ctx) => ctx.db.get(weekPlanId))).resolves.not.toBeNull();
     await expect(t.run((ctx) => ctx.db.get(workoutPlanId))).resolves.not.toBeNull();

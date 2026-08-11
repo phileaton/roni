@@ -24,6 +24,7 @@ import { blocksFromMovementIds } from "./workoutBlocks";
 import type { SessionType } from "./weekProgrammingHelpers";
 import { fetchAndComputePlanData } from "./weekProgramming";
 import type { RepSetScheme } from "./goalConfig";
+import { getWorkoutApprovalFingerprint } from "../weekPlanHelpers";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -158,18 +159,71 @@ async function fillWorkoutsPhase(
       goalScheme,
     });
     const title = `${sessionType.replaceAll("_", " ")} – ${weekStartDate} day ${dayIndex + 1}`;
+    const draftId = (await ctx.runMutation(internal.weekPlans.createDraftWorkoutInternal, {
+      userId,
+      title,
+      blocks,
+      estimatedDuration: sessionDurationMinutes,
+    })) as Id<"workoutPlans">;
+    await ctx.runMutation(internal.weekPlans.linkWorkoutPlanToDayInternal, {
+      userId,
+      weekPlanId,
+      dayIndex,
+      workoutPlanId: draftId,
+      estimatedDuration: sessionDurationMinutes,
+    });
+    const claim = await ctx.runMutation(internal.weekPlanApproval.claimDraftForWeekPush, {
+      userId,
+      weekPlanId,
+      dayIndex,
+      expectedWorkoutPlanId: draftId,
+      expectedDraftFingerprint: getWorkoutApprovalFingerprint({ title, blocks }),
+    });
+    if (claim.status !== "claimed") {
+      const reason = "error" in claim ? claim.error : `claim returned ${claim.status}`;
+      console.error("[weekProgrammingDirect] Draft claim not acquired", { dayIndex, reason });
+      void ctx.runAction(internal.discord.notifyError, {
+        source: "weekProgrammingDirect",
+        message: `Day ${dayIndex + 1} was not pushed: ${reason}`,
+        userId,
+      });
+      continue;
+    }
     const result = (await ctx.runAction(internal.tonal.mutations.createWorkout, {
       userId,
       title,
       blocks,
-    })) as { success: boolean; planId?: Id<"workoutPlans"> };
+    })) as { success: boolean; planId?: Id<"workoutPlans">; error?: string };
     if (result.success && result.planId) {
-      await ctx.runMutation(internal.weekPlans.linkWorkoutPlanToDayInternal, {
+      const replacement = (await ctx.runMutation(internal.weekPlans.replaceDraftWithPushed, {
         userId,
         weekPlanId,
         dayIndex,
-        workoutPlanId: result.planId,
+        oldWorkoutPlanId: draftId,
+        expectedDraftFingerprint: getWorkoutApprovalFingerprint({ title, blocks }),
+        newWorkoutPlanId: result.planId,
         estimatedDuration: sessionDurationMinutes,
+      })) as { status: string; error?: string };
+      if (replacement.status === "conflict") {
+        const reason = replacement.error ?? "draft replacement conflicted";
+        console.error("[weekProgrammingDirect] Draft replacement conflicted", { dayIndex, reason });
+        void ctx.runAction(internal.discord.notifyError, {
+          source: "weekProgrammingDirect",
+          message: `Day ${dayIndex + 1} reached Tonal but stayed linked to its draft: ${reason}`,
+          userId,
+        });
+      }
+    } else {
+      await ctx.runMutation(internal.weekPlanApproval.releaseDraftClaimForWeekPush, {
+        userId,
+        workoutPlanId: draftId,
+      });
+      const reason = result.error ?? "Tonal workout creation failed";
+      console.error("[weekProgrammingDirect] Tonal workout creation failed", { dayIndex, reason });
+      void ctx.runAction(internal.discord.notifyError, {
+        source: "weekProgrammingDirect",
+        message: `Day ${dayIndex + 1} was not pushed: ${reason}`,
+        userId,
       });
     }
   }
