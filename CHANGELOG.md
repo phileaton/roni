@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is maintained automatically by [release-please](https://github.com/googleapis/release-please) from Conventional Commits on `main`. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.16.1](https://github.com/JeffOtano/roni/compare/v0.16.0...v0.16.1) (2026-08-11)
+
+
+### Bug Fixes
+
+* use client navigation for workout filters ([#677](https://github.com/JeffOtano/roni/issues/677)) ([6d2d8f5](https://github.com/JeffOtano/roni/commit/6d2d8f51568857155db24eb2eb9f20acde06d66b))
+
 ## [0.16.0](https://github.com/JeffOtano/roni/compare/v0.15.0...v0.16.0) (2026-08-11)
 
 
