@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is maintained automatically by [release-please](https://github.com/googleapis/release-please) from Conventional Commits on `main`. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.16.0](https://github.com/JeffOtano/roni/compare/v0.15.0...v0.16.0) (2026-08-11)
+
+
+### Features
+
+* safely delete pushed week plans ([#662](https://github.com/JeffOtano/roni/issues/662)) ([92e9c67](https://github.com/JeffOtano/roni/commit/92e9c675ecdad47129c6a8f2ae9409e18886a9ac))
+
 ## [0.15.0](https://github.com/JeffOtano/roni/compare/v0.14.0...v0.15.0) (2026-08-10)
 
 
