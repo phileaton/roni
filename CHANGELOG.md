@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is maintained automatically by [release-please](https://github.com/googleapis/release-please) from Conventional Commits on `main`. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.16.2](https://github.com/JeffOtano/roni/compare/v0.16.1...v0.16.2) (2026-08-15)
+
+
+### Documentation
+
+* capture PR [#662](https://github.com/JeffOtano/roni/issues/662) review learnings on multi-branch push/delete flows ([#683](https://github.com/JeffOtano/roni/issues/683)) ([0c3f8ce](https://github.com/JeffOtano/roni/commit/0c3f8ce9d0b9965d67515d8871b96ad4cca9b6bf))
+
 ## [0.16.1](https://github.com/JeffOtano/roni/compare/v0.16.0...v0.16.1) (2026-08-11)
 
 
