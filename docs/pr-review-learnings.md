@@ -1,6 +1,6 @@
 # PR Review Learnings
 
-Last reviewed: 2026-08-02
+Last reviewed: 2026-08-14
 
 A running log of recurring, legitimate issues raised in pull-request review that
 agents (and humans) should pre-empt. Each entry records the **problem**, **why
@@ -412,6 +412,13 @@ only shows on the one path that lacks a parallel pre-normalization step.
   through; confirm none rely on the old permissive shape to reach a repair step.
 - Add coverage that drives the **real tool/execute path** with the malformed input
   (e.g. `reps: 0`, Rest-by-id-only), not just the already-normalized callers.
+- **Permissive is not the same as accepting an _un-repairable_ value (#660).**
+  `exerciseRefSchema` accepted `{}` and whitespace-only `name`/`movementId`, which
+  `resolveRefs` could only render as `(unnamed exercise)`. When _no_ field carries a
+  resolvable value there is nothing downstream can repair, so require at least one
+  trimmed, non-empty identifier at the schema boundary (a `.refine` that at least
+  one of `name`/`movementId` is present) — keep the individual fields permissive,
+  but reject the empty/whitespace-only case that no repair step can rescue.
 
 ## 12. Model-tier routing is two decisions (primary tier + fallback tier): reroute the one buggy branch instead of gutting the gate, and re-check tier→model mappings per provider
 
@@ -1259,6 +1266,82 @@ silently bypass the intended conservative fallback.
 
 ---
 
+## 29. A multi-branch push/delete flow must resolve its claim/reservation and surface failure in _every_ terminal branch — and ship a reachable path that clears any fenced state
+
+**Seen in:** #662 (several review threads on "safely delete pushed week plans")
+
+**Problem.** #662 wrapped the Tonal week-push and delete flows in new
+draft-claiming and deletion-reservation state. Several independent terminal
+branches each dropped the same bookkeeping the primary branch performed:
+
+- **Duplicate remote workout from an outer retry that also wraps local writes.**
+  `createWorkout`'s outer `createWithRetry` re-issued the Tonal `createWorkout`
+  POST whenever the first result was not `success: true` — but its `catch` also
+  caught failures that happen _after_ `pushWorkoutToTonal` already returned an id
+  (the local `workoutPlans.create` insert, or a cache-expiry throwing). In that
+  state the remote write has definitely landed, so the retry is a guaranteed
+  duplicate that no local plan links to. Fix: removed the outer retry; only the
+  request-level `retryOn5xx` and `withTokenRetry` boundaries remain (see §19).
+- **Silent failure + stuck claim on the creation branch.** `claimDraftForWeekPush`
+  patches the draft to `status: "pushing"`; when the subsequent Tonal creation
+  failed, the day stayed linked to an unpushed draft with no `console.error` and no
+  `discord.notifyError`, and nothing ever reset `pushing → draft`. Fix: each
+  failure branch now logs, fires `discord.notifyError`, and calls
+  `releaseDraftClaimForWeekPush` so the day is retryable.
+- **Claim disposition depends on the side-effect phase, not just "it failed."** The
+  conflict branch of `replaceDraftWithPushed` must also report the failure, but it
+  deliberately does _not_ release the claim: Tonal creation already succeeded there,
+  so releasing would let a retry create a duplicate. Release only when the remote
+  write did not land; retain when it did.
+- **A fenced status with no exit.** The deletion reservation set to fence a plan
+  (`isWeekPlanDeletionReserved` treats any state other than `cancelled_completed`
+  as reserved, which also blocks edits and scheduling) had no production mutation
+  that cleared it for the `snapshot_changed` reason — `markDeleted` only records
+  targets absent, and `finalizeWeekPlanDeletion` rejects that reason — so a plan
+  could get stuck un-deletable, un-editable, and un-recoverable from inside the app.
+  Required follow-up: add a recovery mutation that safely reconciles linked
+  workouts and clears the reservation.
+- **Public write paths trusted a stored-shape invariant only enforced elsewhere.**
+  `convex/weekPlanInternals.ts` guards `plan.days.length !== 7`, but the public
+  `updateWeekPlan` / `setWeekPlanDay` mutations did not — a shorter stored `days`
+  array would skip the completed-day / relink guards or spread `undefined` into a
+  day object with no `status`. Fix: bound the update loop by the already-validated
+  `args.days.length` (exactly 7) and reject a missing slot instead of spreading
+  `undefined`.
+
+**Why it matters.** A claim or reservation makes an entity temporarily
+un-actionable on purpose; if any branch that can _set_ it lacks the matching
+_clear/recover_ action, the entity is stranded — the deletion reservation locked a
+plan out of delete, edit, _and_ scheduling at once. When several sibling branches
+each finish the same multi-step external write, the ones the author didn't focus on
+drift silently: one logs, another stays quiet; one releases the claim, another
+leaks it; one re-POSTs on a purely-local failure. And the Convex schema does not
+enforce stored-array invariants, so a length/shape guard living in one module does
+not protect a second public writer over the same document.
+
+**Preventive checks.**
+
+- Enumerate **every terminal branch** of a claim → external-write → link flow and
+  confirm each does the same things: surface the failure (`console.error` +
+  `discord.notifyError`, matching the sibling branches), resolve the claim, and
+  record any spend/telemetry the success branch records.
+- Resolve the claim by **side-effect phase**: release it (retryable) only when the
+  external write is known _not_ to have landed; retain it when the write may have or
+  did succeed, so a retry can't create a duplicate (see §19's phase-branching rule).
+- Never wrap the local post-write steps (`ctx.db.insert`, cache expiry) inside the
+  same retry that guards the remote POST — a throw from a purely-local step will
+  re-POST an already-created remote record. Keep retries at the request boundary.
+- When you introduce a "reserved / pending / fenced" status that blocks other
+  operations, ship the mutation that **clears or recovers it for every reason that
+  can set it**, and add a test that drives an entity into the fenced state and back
+  out. A fence with no reachable exit is a permanent lock.
+- A stored-document shape invariant (array length, required slot) guarded in one
+  module is **not** enforced by the Convex schema. Re-assert it in every public
+  mutation that reads that shape: bound loops by a freshly-validated length, and
+  reject a missing slot rather than spreading `undefined` into a partial object.
+
+---
+
 ## How to use this log
 
 - Before opening a PR that touches **Tonal fetch helpers, AI cost/budget paths,
@@ -1288,8 +1371,11 @@ silently bypass the intended conservative fallback.
   user-entered "completed" dates/timestamps (bounding future values so they
   aren't read back as current), or secret-shaped test fixtures (avoiding
   history-wide scanner false positives without weakening detection), or dynamic
-  object-map lookups over untrusted strings (rejecting inherited keys)**, skim
-  the matching section above.
+  object-map lookups over untrusted strings (rejecting inherited keys), or
+  multi-branch external push/delete flows with claim/reservation state (every
+  terminal branch resolving the claim by side-effect phase and surfacing failure,
+  a reachable path clearing any fenced status, and public writers re-asserting
+  stored-shape invariants)**, skim the matching section above.
 - When a review surfaces a _new_ recurring, legitimate gap (not stylistic, not
   one-off), add an entry here with the PR reference so the next agent inherits
   the lesson.
