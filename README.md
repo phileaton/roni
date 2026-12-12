@@ -20,6 +20,9 @@
   <img src="https://img.shields.io/coderabbit/prs/github/JeffOtano/roni?utm_source=oss&utm_medium=github&utm_campaign=JeffOtano%2Froni&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews" alt="CodeRabbit Pull Request Reviews" />
 </p>
 
+> [!NOTE]
+> This copy is posted for preservation because the original repository is no longer accessible. It is not actively maintained. See [Project status](#project-status).
+
 <p align="center">
   <img src="public/screenshots/hero.png" width="720" alt="Roni landing page" />
 </p>
@@ -57,7 +60,7 @@ This project is open-source for two reasons: technical users who want to self-ho
 
 ## Project status
 
-Active, maintained by one person. This is a personal project, not a startup. Issues triaged on a best-effort basis. PRs welcome but may take time to review.
+This repository is a copy of [Jeff Otano's original Roni project](https://github.com/JeffOtano/roni), posted because the original repository is no longer accessible. This copy is not actively maintained; issues and pull requests may not receive a response. The original copyright and MIT license are retained in [LICENSE](./LICENSE).
 
 ## Stack
 
